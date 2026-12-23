@@ -1,0 +1,17 @@
+# Game data must never enter the repository
+stranstalor/
+*.pak
+*.ucas
+*.utoc
+*.uasset
+*.ubulk
+*.umap
+*.mp4
+*.exe
+*.dll
+# Generated
+build/
+out/
+__pycache__/
+.DS_Store
+.build/

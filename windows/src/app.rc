@@ -1,0 +1,33 @@
+#pragma code_page(65001)
+#include <windows.h>
+1 ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+2 DIALOGEX 0, 0, 230, 84
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Usa un codice che hai già"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Scrivi il codice mostrato da DGR Stream sull'altro computer. Così la Vita non va riabbinata.", -1, 10, 8, 210, 20
+    EDITTEXT 100, 10, 34, 210, 14, ES_UPPERCASE | ES_AUTOHSCROLL
+    DEFPUSHBUTTON "Usa questo codice", IDOK, 86, 60, 78, 16
+    PUSHBUTTON "Annulla", IDCANCEL, 170, 60, 50, 16
+END
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041004B0"
+        BEGIN
+            VALUE "FileDescription", "DGR Stream"
+            VALUE "ProductName", "DGR Stream"
+            VALUE "FileVersion", "1.0"
+            VALUE "OriginalFilename", "DGR Stream.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x410, 1200
+    END
+END

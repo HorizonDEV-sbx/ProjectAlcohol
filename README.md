@@ -1,0 +1,44 @@
+# DGR Stream
+
+Play your own copy of **Drunken Goddess Reflux** on a PS Vita, from its own bubble.
+
+Opening the bubble finds your computer, starts the game there through Steam and streams it to the Vita at 960x544, 60 fps.
+Closing it closes the game. Nothing to configure on the Vita except a pairing code, typed once.
+
+> Unofficial fan project, not affiliated with the game's developer, publisher, Sony or Valve.
+> It contains **no game files**: you need your own copy on Steam and a Vita that runs homebrew.
+
+## Features
+- H.264 video and Opus audio over an encrypted UDP protocol (ChaCha20-Poly1305).
+- Pairing with a 16-character code. No accounts, no IP addresses to type.
+- Works at home and over the internet: the two devices find each other through the public BitTorrent DHT.
+- Captures only the game window. Keys are pressed only while the game is in front.
+- Steam achievements become Vita trophies, including the ones you already have (optional).
+
+## Parts
+| Folder | What it is | Status |
+|---|---|---|
+| [`vita/`](vita/README.md) | the PS Vita app (C, VitaSDK) | works on a real Vita |
+| [`host/`](host/README.md) | DGR Stream for macOS 14+ (Swift) | works with the real game |
+| [`windows/`](windows/README.md) | DGR Stream for Windows 10/11 (C++) | network, video and keys tested under Wine; **not yet tried on a real PC** |
+| [`tools/`](tools) | bubble art and trophy package makers | |
+| [`docs/protocol.md`](docs/protocol.md) | the network protocol | |
+
+## Getting started
+1. Build the VPK ([instructions](vita/README.md#building)) and install it with VitaShell.
+2. Build and open DGR Stream on the computer that has the game: [macOS](host/README.md) or [Windows](windows/README.md).
+3. Open the bubble and type the code shown on the computer. This is needed only once.
+
+There are no ready-made downloads: everything is built from source.
+
+## Good to know
+- The apps' interface is in Italian for now.
+- Playing from a network other than the home one has not been tested yet. Some mobile networks make a direct connection impossible;
+  opening a router port (off by default) can help.
+- On macOS the game itself runs through a Wine-based Steam setup that you need to have already.
+- Anyone who has your pairing code can see and control the game. Keep it private.
+- Do not sync the homebrew trophies with PSN.
+
+## Third-party software
+The Windows program links [x264](https://www.videolan.org/developers/x264.html) (GPL-2.0-or-later) and [Opus](https://opus-codec.org) (BSD).
+The Vita app uses libvita2d and Opus. Trophies need the [NoTrpDrm](https://github.com/Rinnegatamante/NoTrpDrm) plugin. None of these is included here.

@@ -1,0 +1,55 @@
+{
+  "bind" : "0.0.0.0",
+  "bitrateKbps" : 5000,
+  "fps" : 60,
+  "height" : 544,
+  "input" : {
+    "buttons" : {
+      "circle" : "tab",
+      "cross" : "return",
+      "down" : "s",
+      "l" : "q",
+      "left" : "a",
+      "r" : "e",
+      "right" : "d",
+      "select" : "tab",
+      "square" : "space",
+      "start" : "escape",
+      "triangle" : "mouse1",
+      "up" : "w"
+    },
+    "leftStick" : {
+      "down" : "s",
+      "left" : "a",
+      "right" : "d",
+      "up" : "w"
+    },
+    "mouseSpeed" : 900
+  },
+  "launch" : [
+    {
+      "arguments" : [
+        "/Users/NAME/Applications/STranslator/.ambiente/SteamWindows.app"
+      ],
+      "executable" : "/usr/bin/open",
+      "waitSecondsAfter" : 20
+    },
+    {
+      "arguments" : [
+        "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "-applaunch",
+        "4150720"
+      ],
+      "environment" : {
+        "WINEPREFIX" : "/Users/NAME/Applications/STranslator/.ambiente/SteamWindows.app/Contents/SharedSupport/prefix"
+      },
+      "executable" : "/Users/NAME/Applications/STranslator/.ambiente/SteamWindows.app/Contents/SharedSupport/wine/bin/wine"
+    }
+  ],
+  "launchEnabled" : false,
+  "launchTimeoutSeconds" : 180,
+  "port" : 47620,
+  "reconnectGraceSeconds" : 300,
+  "width" : 960,
+  "windowTitleContains" : "Drunken Goddess Reflux"
+}
