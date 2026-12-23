@@ -39,6 +39,10 @@ There are no ready-made downloads: everything is built from source.
 - Anyone who has your pairing code can see and control the game. Keep it private.
 - Do not sync the homebrew trophies with PSN.
 
+## License
+Copyright (C) 2026 HorizonDEV-sbx. DGR Stream is free software under the GNU General Public License, version 2 or (at your option) any later version:
+see [LICENSE](LICENSE). It comes with no warranty. The game, its name and its pictures belong to their owners and are not covered.
+
 ## Third-party software
 The Windows program links [x264](https://www.videolan.org/developers/x264.html) (GPL-2.0-or-later) and [Opus](https://opus-codec.org) (BSD).
 The Vita app uses libvita2d and Opus. Trophies need the [NoTrpDrm](https://github.com/Rinnegatamante/NoTrpDrm) plugin. None of these is included here.
