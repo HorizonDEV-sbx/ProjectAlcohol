@@ -254,7 +254,7 @@ static void *loop(void *arg) {
             if (fd >= 0) { close(c->fd); c->fd = fd; reset_session(c); }
         }
         uint64_t now = dgr_now_us();
-        if (c->keyed && !was_keyed && c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, "Connesso al Mac");
+        if (c->keyed && !was_keyed && c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, "Connesso al computer");
         if (c->keyed && now - c->last_rx > 2500000) {
             c->stats.resets++;
             reset_session(c);
@@ -300,7 +300,7 @@ dgr_client *dgr_client_start(const uint8_t psk[32], const char *host, uint16_t p
     if (c->fd < 0) { free(c); return NULL; }
     pthread_mutex_init(&c->lock, NULL);
     reset_session(c);
-    if (c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, c->find ? "Cerco il Mac..." : "Connessione al Mac");
+    if (c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, c->find ? "Cerco il computer..." : "Connessione al computer");
     send_hello(c);
     if (pthread_create(&c->thread, NULL, loop, c)) { close(c->fd); free(c); return NULL; }
     return c;

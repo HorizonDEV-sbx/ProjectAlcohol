@@ -2,8 +2,8 @@
 
 Play your own copy of **Drunken Goddess Reflux** on a PS Vita, from its own bubble.
 
-Opening the bubble finds your computer, starts the game there through Steam and streams it to the Vita at 960x544, 60 fps.
-Closing it closes the game. Nothing to configure on the Vita except a pairing code, typed once.
+The bubble opens a menu; from there it finds your computer, starts the game through Steam and streams it to the Vita at 960x544, 60 fps.
+Leaving closes the game. Nothing to configure on the Vita except a pairing code, typed once.
 
 > Unofficial fan project, not affiliated with the game's developer, publisher, Sony or Valve.
 > It contains **no game files**: you need your own copy on Steam and a Vita that runs homebrew.
@@ -45,4 +45,4 @@ see [LICENSE](LICENSE). It comes with no warranty. The game, its name and its pi
 
 ## Third-party software
 The Windows program links [x264](https://www.videolan.org/developers/x264.html) (GPL-2.0-or-later) and [Opus](https://opus-codec.org) (BSD).
-The Vita app uses libvita2d and Opus. Trophies need the [NoTrpDrm](https://github.com/Rinnegatamante/NoTrpDrm) plugin. None of these is included here.
+The Vita app uses libvita2d, FreeType and Opus, and includes the [Oswald](https://github.com/googlefonts/OswaldFont) font (SIL Open Font License). Trophies need the [NoTrpDrm](https://github.com/Rinnegatamante/NoTrpDrm) plugin. Apart from the font, none of these is included here.

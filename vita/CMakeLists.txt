@@ -16,18 +16,23 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 set(DGR_BUBBLE_NAME "DGR Stream" CACHE STRING "Name shown under the bubble")
 set(DGR_LIVEAREA_DIR "${CMAKE_SOURCE_DIR}/sce_sys" CACHE PATH "Folder with icon0.png, pic0.png and livearea/contents/{bg.png,startup.png,template.xml}")
 set(DGR_TROPHY_FILE "" CACHE FILEPATH "Trophy package made by tools/make_trophies.py, for a personal build")
+set(DGR_MENU_DIR "${CMAKE_SOURCE_DIR}/menu" CACHE PATH "Folder with bg.png and title.png of the menu; music.dgm, made by tools/make_menu_music.py, is optional")
+option(DGR_TEST_KEYS "Buttons from a file instead of the console, for tests in the emulator" OFF)
 set(VITA_TITLEID "DGRS00001")
 set(VITA_VERSION "01.00")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wall -Wextra")
 
-add_executable(dgr_stream src/main.c src/trophies.c src/video.c src/audio.c src/core/client.c src/core/crypto.c src/core/finder.c src/core/pair.c)
+add_executable(dgr_stream src/main.c src/menu.c src/trophies.c src/video.c src/audio.c src/core/client.c src/core/crypto.c src/core/finder.c src/core/pair.c)
+if(DGR_TEST_KEYS)
+  target_compile_definitions(dgr_stream PRIVATE DGR_TEST_KEYS)
+endif()
 target_link_libraries(dgr_stream
   vita2d opus
   SceVideodec_stub SceNpTrophy_stub SceAudio_stub SceCtrl_stub SceNet_stub SceNetCtl_stub SceSysmodule_stub ScePower_stub
   SceDisplay_stub SceGxm_stub ScePgf_stub ScePvf_stub SceCommonDialog_stub SceAppUtil_stub SceAppMgr_stub
-  freetype png z m pthread)
+  freetype bz2 png z m pthread)
 
 vita_create_self(dgr_stream.self dgr_stream UNSAFE)
 # Packaged by hand: vita_create_vpk() passes these paths unquoted, which breaks on folders with spaces.
@@ -43,6 +48,17 @@ set(TROPHY_ARGS)
 if(DGR_TROPHY_FILE)
   set(TROPHY_ARGS -a "${DGR_TROPHY_FILE}=sce_sys/trophy/${VITA_TITLEID}_00/TROPHY.TRP")
 endif()
+set(MENU_ARGS)
+foreach(f bg.png title.png music.dgm)
+  if(EXISTS "${DGR_MENU_DIR}/${f}")
+    list(APPEND MENU_ARGS -a "${DGR_MENU_DIR}/${f}=menu/${f}")
+    list(APPEND ART_FILES "${DGR_MENU_DIR}/${f}")
+  endif()
+endforeach()
+foreach(f font.ttf OFL.txt)
+  list(APPEND MENU_ARGS -a "${CMAKE_SOURCE_DIR}/menu/${f}=menu/${f}")
+  list(APPEND ART_FILES "${CMAKE_SOURCE_DIR}/menu/${f}")
+endforeach()
 add_custom_command(OUTPUT "${VPK}"
   COMMAND "${VITASDK}/bin/vita-mksfoex" -s APP_VER=${VITA_VERSION} -s TITLE_ID=${VITA_TITLEID} "${DGR_BUBBLE_NAME}" "${SFO}"
   COMMAND "${VITASDK}/bin/vita-pack-vpk" -s "${SFO}" -b "${CMAKE_BINARY_DIR}/dgr_stream.self"
@@ -51,6 +67,7 @@ add_custom_command(OUTPUT "${VPK}"
     -a "${DGR_LIVEAREA_DIR}/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png"
     -a "${DGR_LIVEAREA_DIR}/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png"
     -a "${DGR_LIVEAREA_DIR}/livearea/contents/template.xml=sce_sys/livearea/contents/template.xml"
+    ${MENU_ARGS}
     ${TROPHY_ARGS}
     "${VPK}"
   DEPENDS ${DGR_TROPHY_FILE} dgr_stream.self-self "${CMAKE_BINARY_DIR}/dgr_stream.self" ${ART_FILES}
