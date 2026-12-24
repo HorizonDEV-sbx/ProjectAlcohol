@@ -1,4 +1,4 @@
-# DGR Stream
+# ProjectAlcohol
 
 Play your own copy of **Drunken Goddess Reflux** on a PS Vita, from its own bubble.
 
