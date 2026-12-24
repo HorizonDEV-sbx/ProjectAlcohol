@@ -123,5 +123,16 @@ public final class AudioEncoder {
 
 public func log(_ s: String) {
     let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
-    FileHandle.standardError.write(Data("\(f.string(from: Date())) \(s)\n".utf8))
+    let line = Data("\(f.string(from: Date())) \(s)\n".utf8)
+    FileHandle.standardError.write(line); logQueue.async { try? logFile?.write(contentsOf: line) }
+}
+private let logQueue = DispatchQueue(label: "dgr.log", qos: .utility)
+nonisolated(unsafe) private var logFile: FileHandle?
+/// Keeps the log in a file too, from now on. The previous one is kept with ".old".
+public func logToFile(_ url: URL) {
+    logQueue.sync {
+        let old = url.appendingPathExtension("old")
+        try? FileManager.default.removeItem(at: old); try? FileManager.default.moveItem(at: url, to: old)
+        FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]); logFile = try? FileHandle(forWritingTo: url)
+    }
 }

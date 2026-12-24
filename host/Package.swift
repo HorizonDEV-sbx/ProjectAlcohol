@@ -9,10 +9,10 @@ let package = Package(
         .target(name: "CDGR"),
         .target(name: "DGRCore", dependencies: ["CDGR"]),
         .executableTarget(name: "dgr-host", dependencies: ["DGRCore"]),
-        .executableTarget(name: "DGRApp", dependencies: ["DGRCore"]),
+        .executableTarget(name: "DGRApp", dependencies: ["DGRCore", "CDGR"]),
         .executableTarget(name: "dgr-testclient", dependencies: ["DGRCore"]),
         .executableTarget(name: "dgr-testpattern"),
-        .testTarget(name: "DGRCoreTests", dependencies: ["DGRCore"]),
+        .testTarget(name: "DGRCoreTests", dependencies: ["DGRCore", "CDGR"]),
     ],
     swiftLanguageVersions: [.v5]
 )

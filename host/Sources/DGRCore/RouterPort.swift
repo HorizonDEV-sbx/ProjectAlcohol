@@ -33,7 +33,7 @@ public final class RouterPort {
         if control == nil { control = find() }
         guard let control, let me = Self.localAddress(towards: control.url.host ?? "") else { log("router: no UPnP router answered, port not opened"); return onOpen(0) }
         let ok = Self.call(control, "AddPortMapping", [("NewRemoteHost", ""), ("NewExternalPort", "\(port)"), ("NewProtocol", "UDP"), ("NewInternalPort", "\(port)"),
-            ("NewInternalClient", me), ("NewEnabled", "1"), ("NewPortMappingDescription", "DGR Stream"), ("NewLeaseDuration", "3600")])
+            ("NewInternalClient", me), ("NewEnabled", "1"), ("NewPortMappingDescription", "Shot Client"), ("NewLeaseDuration", "3600")])
         log(ok ? "router: UDP port \(port) open for one hour, renewed while this runs" : "router: it refused to open the port")
         if !ok { self.control = nil }
         onOpen(ok ? port : 0)

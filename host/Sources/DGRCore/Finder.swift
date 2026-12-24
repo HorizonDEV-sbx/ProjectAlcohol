@@ -41,7 +41,7 @@ final class Finder {
         let now = nowMicros()
         if dgr_finder_needs_bootstrap(&core) == 1, !resolving, lastResolve == 0 || now - lastResolve > 10_000_000 { resolve() }
         dgr_finder_tick(&core, now, look ? 1 : 0)
-        if !announced, core.announced >= 3 { announced = true; onReach(warned ? .needsRouterPort : .ready); log("internet: ready, the paired Vita can find this Mac") }
+        if !announced, core.confirmed >= 2 { announced = true; onReach(warned ? .needsRouterPort : .ready); log("internet: ready, the paired Vita can find this Mac") }
         if !warned, dgr_finder_symmetric(&core) == 1 {
             warned = true; onReach(.needsRouterPort); log("internet: this router changes port for every destination; the router port must be open (openRouterPort)")
         }

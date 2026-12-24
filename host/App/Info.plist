@@ -3,18 +3,18 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key><string>local.dgr.stream</string>
-	<key>CFBundleName</key><string>DGR Stream</string>
-	<key>CFBundleDisplayName</key><string>DGR Stream</string>
+	<key>CFBundleName</key><string>Shot Client</string>
+	<key>CFBundleDisplayName</key><string>Shot Client</string>
 	<key>CFBundleExecutable</key><string>DGRApp</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
-	<key>CFBundleDevelopmentRegion</key><string>it</string>
+	<key>CFBundleShortVersionString</key><string>1.1</string>
+	<key>CFBundleVersion</key><string>2</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSMultipleInstancesProhibited</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSLocalNetworkUsageDescription</key><string>Serve per trasmettere il gioco alla tua Vita quando è in casa.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Needed to stream the game to your Vita at home.</string>
 	<!-- Home routers answer UPnP requests over plain HTTP only. Nothing else is fetched over HTTP. -->
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict>

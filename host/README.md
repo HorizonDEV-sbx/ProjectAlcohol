@@ -1,18 +1,20 @@
-# DGR Stream for macOS
+# Shot Client for macOS
 
 Finds or starts the game, captures **only its window** and streams it to the Vita. Contains no game assets. Needs macOS 14 or later.
 
 ## App
-`./build_app.sh [picture]` makes `build/pacchetto/DGR Stream.app`, to be dragged into Applications; the picture becomes its icon.
-Open = streaming available (at home and over the internet), closed = off. It shows the code, the state and the permissions.
+`./build_app.sh [picture]` makes `build/pacchetto/Shot Client.app`, to be dragged into Applications; the picture becomes its icon.
+Open = streaming available (at home and over the internet), quit = off. It shows the code, the state and the permissions.
 It shares its configuration with the `dgr-host` command, so use only one of the two at a time.
 
 - It is signed for this Mac only: after each update macOS asks for the permissions again. `SIGN=<certificate>` uses your own certificate.
 - A permission that looks active but does not work belongs to an older build: remove it from the list with − and give it again.
-- "Avvia il gioco" (start the game) opens a Wine-based Steam installation, then the game. The default commands expect STranslator in
+- "Start the game when I start streaming" opens a Wine-based Steam installation, then the game. The default commands expect STranslator in
   `~/Applications`; change `launch` in the configuration for any other setup.
+- The icon in the menu bar starts the game or brings it to the front, even with the automatic start off. While it is there, closing the window
+  leaves streaming on. It can be turned off in the window, where the language is chosen too.
 - Closing the bubble closes the game only if the app started it.
-- A locked Mac gives neither picture nor keys, and the Vita says so. "Non far bloccare il Mac" keeps the screen on while the app is open.
+- A locked Mac gives neither picture nor keys, and the Vita says so. "Keep the computer unlocked" keeps the screen on while the app is open.
 
 ## Permissions
 Screen Recording for the picture, Accessibility for the controls. `dgr-host --permissions` shows their state.
@@ -31,6 +33,7 @@ swift test
 ## Configuration
 `~/Library/Application Support/DGRStream/` is created at the first start:
 - `config.json`: see `config.example.json`. Keep every entry.
+- `log.txt`: what the app did since it was opened; `log.txt.old` is the time before.
 - `pairing.code` and `pairing.key`: the code to type on the Vita and the key derived from it. Secret.
 
 While `launchEnabled` is `false` the program **never starts the game**.

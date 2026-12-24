@@ -13,8 +13,9 @@ typedef struct { uint32_t ip; uint16_t port; } dgr_addr; /* ip in network order,
 enum { DGR_ROLE_HOST = 0, DGR_ROLE_VITA = 1 };
 /* Public entry points of the DHT, "name:port name:port". */
 extern const char *const dgr_default_routers;
-#define DGR_FIND_NODES 32
-#define DGR_FIND_CLOSE 8
+#define DGR_FIND_NODES 48
+#define DGR_FIND_CLOSE 16
+#define DGR_FIND_SEEN 8
 
 typedef struct {
     uint8_t id[20], token[64];
@@ -43,11 +44,19 @@ typedef struct {
     uint8_t id[20];
     dgr_search mine, theirs;
     uint16_t tx, mapped_port;
-    int allow_local;
-    dgr_addr seen[DGR_FIND_CLOSE];  /* our address as the last nodes reported it */
+    int allow_local, role;
+    /* Host only. A Vita behind a phone's hotspot often leaves from a different port for each destination, so the port that the nodes
+       report is not the one it uses with us. It then opens many sockets, and we try many ports: soon two of them meet. */
+    struct { uint32_t ip; uint16_t ports[3]; int count; } distant[DGR_FIND_SEEN];
+    int far_next;
+    uint32_t guess_ip, guess_sent, random;
+    uint16_t guess_near;
+    uint64_t guess_start;
+    dgr_addr seen[DGR_FIND_SEEN];  /* our address as the last nodes reported it */
     int seen_count;
     dgr_addr external;
     unsigned announced;             /* confirmations received */
+    unsigned confirmed;             /* times another node told us our own address under our identifier: we can be found */
 } dgr_finder;
 
 /* seed: 20 random bytes. allow_local: accept private addresses too (tests). */
@@ -62,6 +71,8 @@ void dgr_finder_tick(dgr_finder *f, uint64_t now, int look);
 int dgr_finder_packet(dgr_finder *f, dgr_addr from, const uint8_t *data, size_t len, uint64_t now);
 /* Port opened on the router, 0 if none: it is then announced instead of the one the nodes see. */
 void dgr_finder_set_port(dgr_finder *f, uint16_t port);
+/* The port of this side as the other nodes see it, 0 while unknown. */
+uint16_t dgr_finder_external_port(const dgr_finder *f);
 /* 1 if the router gives a different port for each destination, which blocks direct connections. */
 int dgr_finder_symmetric(const dgr_finder *f);
 #endif

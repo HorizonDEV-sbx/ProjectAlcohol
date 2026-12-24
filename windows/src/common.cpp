@@ -54,11 +54,13 @@ bool write_file(const std::wstring &path, const void *data, size_t n) {
 static const char *const defaults[][2] = {{"up", "w"}, {"down", "s"}, {"left", "a"}, {"right", "d"}, {"cross", "return"}, {"circle", "tab"},
     {"square", "space"}, {"triangle", "mouse1"}, {"l", "q"}, {"r", "e"}, {"start", "escape"}, {"select", "tab"}};
 
+std::atomic<int> text_language{0};
+
 bool Settings::prepare() {
     CreateDirectoryW(path.c_str(), NULL);
     uint8_t k[32]; if (!key(k) && !new_code()) return false;
     if (GetFileAttributesW(file(L"config.ini").c_str()) == INVALID_FILE_ATTRIBUTES) {
-        std::string t = "; DGR Stream. Le modifiche valgono dal prossimo avvio del programma.\r\n[stream]\r\nlaunch=1\r\nkeep_awake=0\r\nrouter_port=0\r\n[buttons]\r\n";
+        std::string t = "; Shot Client. Changes count from the next start of the program.\r\n[stream]\r\nlaunch=1\r\nkeep_awake=0\r\nrouter_port=0\r\nquick_icon=1\r\nlanguage=en\r\n[buttons]\r\n";
         for (auto &d : defaults) t += std::string(d[0]) + "=" + d[1] + "\r\n";
         return write_file(file(L"config.ini"), t.data(), t.size());
     }
@@ -72,11 +74,13 @@ Config Settings::config() const {
     c.fps = num(L"fps", c.fps, 15, 60); c.bitrate_kbps = num(L"bitrate_kbps", c.bitrate_kbps, 500, 20000);
     c.title = text(L"stream", L"title", c.title); c.steam_stats = text(L"stream", L"steam_stats", L"");
     c.launch = num(L"launch", 1, 0, 1); c.keep_awake = num(L"keep_awake", 0, 0, 1); c.router_port = num(L"router_port", 0, 0, 1); c.paired = num(L"paired", 0, 0, 1);
+    c.quick_icon = num(L"quick_icon", 1, 0, 1); c.language = dgr_language(utf8(text(L"stream", L"language", L"en")).c_str());
     c.launch_timeout_s = num(L"launch_timeout", c.launch_timeout_s, 10, 3600); c.grace_s = num(L"grace", c.grace_s, 0, 86400); c.mouse_speed = num(L"mouse_speed", c.mouse_speed, 50, 10000);
     for (auto &d : defaults) c.buttons[d[0]] = utf8(text(L"buttons", wide(d[0]).c_str(), wide(d[1])));
     return c;
 }
 bool Settings::set(const wchar_t *name, bool v) const { return WritePrivateProfileStringW(L"stream", name, v ? L"1" : L"0", file(L"config.ini").c_str()); }
+bool Settings::set(const wchar_t *name, const std::string &v) const { return WritePrivateProfileStringW(L"stream", name, wide(v).c_str(), file(L"config.ini").c_str()); }
 bool Settings::key(uint8_t out[32]) const { Bytes b; if (!read_file(file(L"pairing.key"), b) || b.size() != 32) return false; memcpy(out, b.data(), 32); return true; }
 std::string Settings::code() const {
     Bytes b; char c[DGR_CODE_LEN + 1]; uint8_t want[32], have[32];

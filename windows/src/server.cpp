@@ -20,16 +20,16 @@ std::string Server::start(const uint8_t key[32], const std::string &bind_to, uin
     stop();
     memcpy(psk, key, 32);
     sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock == INVALID_SOCKET) return "Windows non ha aperto la rete.";
+    if (sock == INVALID_SOCKET) return tr(DGR_T_E_NETWORK);
     int size = 2 << 20; setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (char *)&size, 4); setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (char *)&size, 4);
     BOOL yes = TRUE; setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char *)&yes, sizeof yes);
     /* Without this, one "port unreachable" from a Vita that went away makes the next recvfrom fail. */
     BOOL no = FALSE; DWORD got; WSAIoctl(sock, SIO_UDP_CONNRESET, &no, sizeof no, NULL, 0, &got, NULL, NULL);
     sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons(port);
-    if (inet_pton(AF_INET, bind_to.c_str(), &a.sin_addr) != 1) { stop(); return "Indirizzo non valido in config.ini."; }
+    if (inet_pton(AF_INET, bind_to.c_str(), &a.sin_addr) != 1) { stop(); return tr(DGR_T_E_ADDRESS); }
     if (::bind(sock, (sockaddr *)&a, sizeof a)) {
         int e = WSAGetLastError(); stop(); logf("bind error %d", e);
-        return e == WSAEADDRINUSE || e == WSAEACCES ? "La porta è già occupata: forse DGR Stream è già aperto. Chiudilo e premi Riprova." : "Windows non ha aperto la porta di rete.";
+        return e == WSAEADDRINUSE || e == WSAEACCES ? tr(DGR_T_E_BUSY) : tr(DGR_T_E_NETWORK);
     }
     std::istringstream in(first.empty() ? dgr_default_routers : first); routers.clear(); for (std::string r; in >> r;) routers.push_back(r);
     public_routers = first.empty(); announced = warned = false; knocked.clear(); resolver = std::make_shared<Resolver>(); resolved_at = 0;
@@ -191,6 +191,6 @@ void Server::find_tick(uint64_t now) {
         }
     }
     dgr_finder_tick(&finder, now, !active);
-    if (!announced && finder.announced >= 3) { announced = true; logf("internet: ready, the paired Vita can find this PC"); if (on_reach) on_reach(warned ? REACH_NEEDS_PORT : REACH_READY); }
+    if (!announced && finder.confirmed >= 2) { announced = true; logf("internet: ready, the paired Vita can find this PC"); if (on_reach) on_reach(warned ? REACH_NEEDS_PORT : REACH_READY); }
     if (!warned && dgr_finder_symmetric(&finder) == 1) { warned = true; logf("internet: this router changes port for every destination"); if (on_reach) on_reach(REACH_NEEDS_PORT); }
 }

@@ -43,6 +43,10 @@ public struct HostConfig: Codable {
     public var keepUnlocked: Bool?
     /// steamStatsFolder: where Steam keeps the achievements (appcache/stats), when not in STranslator.
     public var steamStatsFolder: String?
+    /// language: en, it, es, fr, de, pt. English when missing.
+    public var language: String?
+    /// quickIcon: an icon in the menu bar that starts the game. On when missing.
+    public var quickIcon: Bool?
     public init() {}
 }
 

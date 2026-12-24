@@ -7,6 +7,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -14,7 +15,17 @@
 #include <string>
 #include <vector>
 
+extern "C" {
+#include "text.h"
+}
+
 typedef std::vector<uint8_t> Bytes;
+
+/* The texts, shared with the Vita and the Mac. English unless another language is chosen. */
+extern std::atomic<int> text_language;
+inline const char *tr(dgr_text_id id) { return dgr_text(text_language, id); }
+/* A text for the Vita, as a number that it shows in its own language. */
+inline std::string tag(dgr_text_id id) { return "#" + std::to_string((int)id); }
 
 void log_open(const std::wstring &file);
 void logf(const char *format, ...) __attribute__((format(__MINGW_PRINTF_FORMAT, 1, 2)));
@@ -35,7 +46,8 @@ struct Config {
     uint16_t port = 47620;
     int width = 960, height = 544, fps = 60, bitrate_kbps = 5000;
     std::wstring title = L"Drunken Goddess Reflux", steam_stats;
-    bool launch = true, keep_awake = false, router_port = false, paired = false;
+    bool launch = true, keep_awake = false, router_port = false, paired = false, quick_icon = true;
+    int language = 0;
     int launch_timeout_s = 180, grace_s = 300, mouse_speed = 900;
     std::map<std::string, std::string> buttons; /* Vita button -> key name, or mouse1 */
 };
@@ -47,6 +59,7 @@ struct Settings {
     bool prepare();
     Config config() const;
     bool set(const wchar_t *name, bool value) const;
+    bool set(const wchar_t *name, const std::string &value) const;
     bool key(uint8_t out[32]) const;
     std::string code() const;                 /* empty if the key was made without a code */
     bool use_code(const std::string &code) const;

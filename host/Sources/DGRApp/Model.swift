@@ -1,4 +1,5 @@
 import AppKit
+import CDGR
 import DGRCore
 
 /// Runs the host while the app is open and tells the window what is going on.
@@ -12,6 +13,7 @@ import DGRCore
     @Published var code: String?
     @Published var canRecord = false
     @Published var canControl = false
+    @Published var starting = false
     @Published var askedRecording = false
     @Published var config = HostConfig()
     @Published var paired = UserDefaults.standard.bool(forKey: "paired")
@@ -26,6 +28,7 @@ import DGRCore
         let a = CommandLine.arguments
         directory = HostDirectory(a.firstIndex(of: "--dir").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil })
         synthetic = a.contains("--synthetic")
+        try? directory.prepare(); logToFile(directory.url.appendingPathComponent("log.txt"))
         checkPermissions()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkPermissions() } }
         start()
@@ -39,10 +42,10 @@ import DGRCore
             code = directory.code()
             var c = try directory.config()
             if c.launch.isEmpty, let steps = LaunchStep.sTranslator() { c.launch = steps }
-            config = c
+            config = c; Language.choose(c.language)
             if let awake { ProcessInfo.processInfo.endActivity(awake) }
             awake = ProcessInfo.processInfo.beginActivity(options: c.keepUnlocked == true ? [.idleSystemSleepDisabled, .idleDisplaySleepDisabled] : .idleSystemSleepDisabled, reason: "Waiting for the Vita")
-            guard let e = Endpoint(host: c.bind, port: c.port) else { throw NSError(domain: "DGR", code: 3, userInfo: [NSLocalizedDescriptionKey: "Indirizzo non valido in config.json"]) }
+            guard let e = Endpoint(host: c.bind, port: c.port) else { throw NSError(domain: "DGR", code: 3, userInfo: [NSLocalizedDescriptionKey: tr(DGR_T_E_ADDRESS)]) }
             let s = try StreamServer(psk: try directory.key(), bind: e)
             let k = HostController(config: c, server: s, synthetic: synthetic)
             k.onChange = { [weak self] in self?.changed($0, $1, $2) }
@@ -60,7 +63,7 @@ import DGRCore
             }
             log("app: listening on \(c.port), launch \(c.launchEnabled ? "enabled" : "disabled")")
         } catch let e as POSIXError where e.code == .EADDRINUSE {
-            error = "Lo streaming è già attivo in un'altra finestra (per esempio quella di avvia.command). Chiudila e premi Riprova."
+            error = tr(DGR_T_E_BUSY)
         } catch { self.error = error.localizedDescription }
         if let error { log("app: \(error)") }
     }
@@ -80,6 +83,19 @@ import DGRCore
     func change(_ edit: (inout HostConfig) -> Void) {
         do { var c = config; edit(&c); try directory.save(c); start() } catch { self.error = error.localizedDescription }
     }
+
+    /// The same, for what the streaming does not depend on.
+    func changeLook(_ edit: (inout HostConfig) -> Void) {
+        do { var c = config; edit(&c); try directory.save(c); Language.choose(c.language); config = c } catch { self.error = error.localizedDescription }
+    }
+    var quickIcon: Bool { config.quickIcon ?? true }
+
+    func startGame() {
+        guard let controller, !starting else { return }
+        starting = true
+        Task { let ok = await controller.startGame(); starting = false; if !ok { alert(tr(DGR_T_NOT_STARTED)) } }
+    }
+    private func alert(_ text: String) { NSApp.activate(ignoringOtherApps: true); let a = NSAlert(); a.messageText = text; a.runModal() }
 
     func newCode() {
         do {

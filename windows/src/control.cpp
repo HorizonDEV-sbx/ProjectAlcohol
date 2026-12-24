@@ -62,6 +62,11 @@ static void bring_to_front(HWND w) {
     send_mouse(MOUSEEVENTF_MOVE); SetForegroundWindow(w);
     if (GetForegroundWindow() != w) { DWORD t = GetWindowThreadProcessId(GetForegroundWindow(), NULL), me = GetCurrentThreadId(); AttachThreadInput(me, t, TRUE); BringWindowToTop(w); SetForegroundWindow(w); AttachThreadInput(me, t, FALSE); }
 }
+/* The icon near the clock: the game comes to the front, or Steam starts it. */
+bool start_game(const std::wstring &title) {
+    if (HWND w = find_game(title)) { bring_to_front(w); return true; }
+    logf("starting the game from the icon"); return steam_launch();
+}
 /* With the PC locked there is neither a picture nor a way to press keys. */
 static bool locked() { HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_SWITCHDESKTOP); if (d) CloseDesktop(d); return !d && GetLastError() == ERROR_ACCESS_DENIED; }
 
@@ -96,7 +101,7 @@ void Controller::run() {
             double dx, dy; mapper.mouse(pad, std::min((t - last_mouse) / 1e6, 0.05), dx, dy); mx += dx; my += dy; last_mouse = t;
             if (game && ((long)mx || (long)my) && GetForegroundWindow() == game) send_mouse(MOUSEEVENTF_MOVE, (LONG)mx, (LONG)my);
             mx -= (long)mx; my -= (long)my;
-            if (game && !IsWindow(game)) { logf("the game was closed"); release(); launched = false; report(ST_FAILED, "Il gioco è stato chiuso"); finish(false); phase = ENDED; }
+            if (game && !IsWindow(game)) { logf("the game was closed"); release(); launched = false; report(ST_FAILED, tag(DGR_T_CLOSED)); finish(false); phase = ENDED; }
             else {
                 /* A still screen gives no new pictures, but a Vita that has just connected needs one. */
                 std::lock_guard<std::mutex> g(coding); if (last_picture && t > last_picture + 100000) picture(last, t, true);
@@ -122,7 +127,7 @@ void Controller::event(const Event &e) {
 void Controller::begin() {
     if (synthetic) return play(NULL);
     phase = LOCKED; deadline = 0; next_look = 0;
-    if (locked()) { logf("the PC is locked"); report(ST_WAITING, "Il PC è bloccato: va sbloccato"); }
+    if (locked()) { logf("the PC is locked"); report(ST_WAITING, tag(DGR_T_LOCKED)); }
 }
 void Controller::look() {
     if (!connected && !launched) { phase = IDLE; return; }
@@ -131,18 +136,18 @@ void Controller::look() {
         phase = WAITING;
         if (!find_game(c.title)) {
             if (c.launch && !steam_folder().empty()) {
-                report(ST_LAUNCHING, "Avvio del gioco"); logf("starting the game through Steam");
-                if (steam_launch()) { launched = true; deadline = now_us() + (uint64_t)c.launch_timeout_s * 1000000; report(ST_WAITING, "Attendo la finestra del gioco"); }
-                else { logf("Steam did not start"); report(ST_LAUNCH_OFF, "Apri il gioco sul PC"); }
-            } else { logf("game window not found, %s", c.launch ? "Steam not found" : "launch is off"); report(ST_LAUNCH_OFF, "Apri il gioco sul PC"); }
+                report(ST_LAUNCHING, ""); logf("starting the game through Steam");
+                if (steam_launch()) { launched = true; deadline = now_us() + (uint64_t)c.launch_timeout_s * 1000000; report(ST_WAITING, ""); }
+                else { logf("Steam did not start"); report(ST_LAUNCH_OFF, tag(DGR_T_OPEN_IT)); }
+            } else { logf("game window not found, %s", c.launch ? "Steam not found" : "launch is off"); report(ST_LAUNCH_OFF, tag(DGR_T_OPEN_IT)); }
         }
     }
     if (HWND w = find_game(c.title)) return play(w);
-    if (deadline && now_us() > deadline) { deadline = 0; launched = false; phase = ENDED; logf("the game did not open"); report(ST_FAILED, "Il gioco non si è aperto in tempo"); }
+    if (deadline && now_us() > deadline) { deadline = 0; launched = false; phase = ENDED; logf("the game did not open"); report(ST_FAILED, tag(DGR_T_TIMEOUT)); }
 }
 void Controller::play(HWND w) {
     std::unique_ptr<VideoEncoder> v(new VideoEncoder(c.width, c.height, c.fps, c.bitrate_kbps));
-    if (!v->ok()) { phase = ENDED; return report(ST_FAILED, "Compressione video non disponibile"); }
+    if (!v->ok()) { phase = ENDED; return report(ST_FAILED, tag(DGR_T_NO_ENCODER)); }
     { std::lock_guard<std::mutex> g(coding); video = std::move(v); last_picture = 0; count = busy = 0; count_since = now_us(); }
     audio.reset(new AudioEncoder); audio->on_packet = [this](const uint8_t *d, size_t n) { server.send_audio(d, n); };
     game = w; if (w) bring_to_front(w);

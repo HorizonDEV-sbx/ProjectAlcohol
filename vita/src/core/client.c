@@ -22,6 +22,7 @@ enum { T_HELLO = 1, T_ACK = 2, T_PING = 3, T_INPUT = 4, T_KEYFRAME = 5, T_BYE = 
 #define MAX_FRAME (1 << 20)
 #define SLOTS 6
 #define PLACES 8
+#define EXTRA 48
 
 const char *dgr_find_routers; /* NULL: the public ones */
 int dgr_find_test;
@@ -42,8 +43,10 @@ struct dgr_client {
     uint32_t last_id;
     dgr_stats stats;
     /* Without a known address: where the Mac may be. The one that answers with a valid key becomes `host`. */
-    int find, place_count, place_next;
+    int find, place_count, votes[PLACES];
     struct sockaddr_in places[PLACES];
+    int extra[EXTRA], extra_count; /* more sockets, for networks that change port with the destination: see finder.h */
+    uint64_t last_extra;
     dgr_finder finder;
     uint64_t last_hello, last_resolve;
 };
@@ -96,7 +99,14 @@ static void send_hello(dgr_client *c) {
     header(p, T_HELLO, 0, 0); memcpy(p + HDR, c->salt, SALT); nonce(iv, 0);
     dgr_hkdf32(c->psk, c->salt, SALT, "dgr hello", key);
     dgr_aead_seal(key, iv, p, HDR + SALT, &one, 1, p + HDR + SALT, p + HDR + SALT + 1);
-    c->last_hello = dgr_now_us();
+    uint64_t now = c->last_hello = dgr_now_us();
+    if (c->find && c->extra_count && now - c->last_extra > 1000000) {
+        c->last_extra = now;
+        int best = 0;
+        for (int i = 1; i < c->place_count; i++) if (c->votes[i] > c->votes[best]) best = i;
+        for (int i = 0; i < c->place_count; i++) if (c->votes[i] * 3 >= c->votes[best])
+            for (int k = 0; k < c->extra_count; k++) sendto(c->extra[k], p, sizeof p, 0, (struct sockaddr *)&c->places[i], sizeof c->places[i]);
+    }
     if (!c->find) { send_raw(c, p, sizeof p); return; }
     if (!dgr_find_test) { /* same network: the Mac hears the broadcast */
         struct sockaddr_in all = c->host;
@@ -116,8 +126,12 @@ static void find_send(void *user, dgr_addr to, const uint8_t *data, size_t len) 
 static void find_found(void *user, dgr_addr peer) {
     dgr_client *c = user;
     for (int i = 0; i < c->place_count; i++)
-        if (c->places[i].sin_addr.s_addr == peer.ip && c->places[i].sin_port == htons(peer.port)) return;
-    int i = c->place_count < PLACES ? c->place_count++ : c->place_next++ % PLACES;
+        if (c->places[i].sin_addr.s_addr == peer.ip && c->places[i].sin_port == htons(peer.port)) { c->votes[i]++; return; }
+    if (peer.port < 1024) return;
+    int i = 0;
+    if (c->place_count < PLACES) i = c->place_count++;
+    else for (int k = 1; k < PLACES; k++) if (c->votes[k] < c->votes[i]) i = k; /* the one that fewest nodes know */
+    c->votes[i] = 1;
     memset(&c->places[i], 0, sizeof c->places[i]);
     c->places[i].sin_family = AF_INET; c->places[i].sin_addr.s_addr = peer.ip; c->places[i].sin_port = htons(peer.port);
 }
@@ -138,6 +152,12 @@ static int resolve_routers(dgr_addr out[4]) {
         if (first) { memcpy(&out[n].ip, first, 4); out[n++].port = (uint16_t)atoi(colon + 1); }
     }
     return n;
+}
+static void set_up(int fd) {
+    struct timeval tv = {0, 50000};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    /* The console refuses sizes it finds too large: take the largest accepted. */
+    for (int size = 1 << 20; size >= 1 << 16 && setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size); size /= 2) {}
 }
 static void reset_session(dgr_client *c) {
     c->keyed = 0; c->seq = 0; c->rx_high = 0; c->rx_seen = 0; c->have_last = 0; c->need_key = 1;
@@ -225,6 +245,26 @@ static void handle(dgr_client *c, uint8_t *p, size_t n, const struct sockaddr_in
 }
 
 static int open_socket(void);
+static void close_extra(dgr_client *c) { while (c->extra_count) close(c->extra[--c->extra_count]); }
+/* The extra sockets matter only until one of them reaches the computer: that one becomes the socket of the stream. */
+static void tend_extra(dgr_client *c) {
+    if (c->keyed) { close_extra(c); return; }
+    if (!c->extra_count && c->place_count && dgr_finder_symmetric(&c->finder))
+        while (c->extra_count < EXTRA) {
+            int fd = socket(AF_INET, SOCK_DGRAM, 0), size = 1 << 15;
+            if (fd < 0) break;
+            setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+            c->extra[c->extra_count++] = fd;
+        }
+    for (int i = 0; i < c->extra_count && !c->keyed; i++) {
+        uint8_t p[MAX_PACKET]; struct sockaddr_in from = {0}; socklen_t len = sizeof from;
+        ssize_t n = recvfrom(c->extra[i], p, sizeof p, MSG_DONTWAIT, (struct sockaddr *)&from, &len);
+        if (n <= 0) continue;
+        int main_one = c->fd; c->fd = c->extra[i];
+        handle(c, p, (size_t)n, &from);
+        if (c->keyed) { c->extra[i] = main_one; set_up(c->fd); } else c->fd = main_one;
+    }
+}
 
 static void *loop(void *arg) {
     dgr_client *c = arg;
@@ -254,13 +294,14 @@ static void *loop(void *arg) {
             if (fd >= 0) { close(c->fd); c->fd = fd; reset_session(c); }
         }
         uint64_t now = dgr_now_us();
-        if (c->keyed && !was_keyed && c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, "Connesso al computer");
+        if (c->keyed && !was_keyed && c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTED, "");
         if (c->keyed && now - c->last_rx > 2500000) {
             c->stats.resets++;
             reset_session(c);
-            if (c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_RECONNECTING, "Connessione persa, riprovo");
+            if (c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_RECONNECTING, "");
         }
         was_keyed = c->keyed;
+        if (c->find) tend_extra(c);
         if (c->find && !c->keyed) dgr_finder_tick(&c->finder, now, 1);
         if (!c->keyed && now - c->last_hello > 250000) send_hello(c);
         else if (c->keyed && now - c->last_tx > 200000) transmit(c, T_PING, NULL, 0);
@@ -270,17 +311,21 @@ static void *loop(void *arg) {
 }
 
 void dgr_client_stats(dgr_client *c, dgr_stats *out) {
-    pthread_mutex_lock(&c->lock); *out = c->stats; pthread_mutex_unlock(&c->lock);
+    pthread_mutex_lock(&c->lock);
+    *out = c->stats;
+    if (c->find) {
+        for (int i = 0; i < c->finder.theirs.count; i++) out->nodes += c->finder.theirs.nodes[i].token_len > 0;
+        out->announced = (int)c->finder.announced; out->confirmed = (int)c->finder.confirmed; out->places = c->place_count;
+        out->port = dgr_finder_external_port(&c->finder); out->symmetric = dgr_finder_symmetric(&c->finder); out->extra = c->extra_count;
+    }
+    pthread_mutex_unlock(&c->lock);
 }
 
 static int open_socket(void) {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return -1;
-    struct timeval tv = {0, 50000};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    set_up(fd);
     int yes = 1; setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, sizeof yes);
-    /* The console refuses sizes it finds too large: take the largest accepted. */
-    for (int size = 1 << 20; size >= 1 << 16 && setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size); size /= 2) {}
     return fd;
 }
 
@@ -300,7 +345,7 @@ dgr_client *dgr_client_start(const uint8_t psk[32], const char *host, uint16_t p
     if (c->fd < 0) { free(c); return NULL; }
     pthread_mutex_init(&c->lock, NULL);
     reset_session(c);
-    if (c->cb.on_status) c->cb.on_status(c->cb.user, DGR_STATUS_CONNECTING, c->find ? "Cerco il computer..." : "Connessione al computer");
+    if (c->cb.on_status) c->cb.on_status(c->cb.user, c->find ? DGR_STATUS_SEARCHING : DGR_STATUS_CONNECTING, "");
     send_hello(c);
     if (pthread_create(&c->thread, NULL, loop, c)) { close(c->fd); free(c); return NULL; }
     return c;
@@ -318,7 +363,7 @@ void dgr_client_stop(dgr_client *c, int goodbye) {
     c->running = 0;
     pthread_mutex_unlock(&c->lock);
     pthread_join(c->thread, NULL);
-    close(c->fd);
+    close_extra(c); close(c->fd);
     for (int i = 0; i < SLOTS; i++) { free(c->slots[i].data); free(c->slots[i].have); }
     pthread_mutex_destroy(&c->lock);
     free(c);

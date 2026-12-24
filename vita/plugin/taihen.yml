@@ -1,0 +1,13 @@
+# The two functions of taiHEN used here, in the format of vita-libs-gen. The numbers come from its exports.yml, through vita-elf-export.
+version: 2
+firmware: 3.60
+modules:
+  taihen:
+    nid: 0xA5C13ECA
+    libraries:
+      taihen:
+        kernel: false
+        nid: 0x203D1A28
+        functions:
+          taiGetModuleExportFunc: 0x6231AAD1
+          taiGetModuleInfo: 0xA5899384

@@ -1,4 +1,5 @@
 import AppKit
+import CDGR
 import CoreVideo
 import Foundation
 
@@ -116,6 +117,7 @@ public struct GameLauncher {
     private let config: HostConfig, server: StreamServer, synthetic: Bool
     private var source: FrameSource?, sink: InputSink?, pid: pid_t?
     private var pipeline: Pipeline?
+    private var quick: Task<Void, Never>?
     private var startTask: Task<Void, Never>?, graceTask: Task<Void, Never>?
     private var mapper: InputMapper, pad = PadState(), mouseTimer: Timer?
     private var activity: NSObjectProtocol?
@@ -124,7 +126,7 @@ public struct GameLauncher {
     private var connected = false, launched = false, lastFront: UInt64 = 0
     /// For a window: whether the Vita is connected, and the last thing told to it (nil when nothing is going on).
     public var onChange: (_ connected: Bool, _ status: HostStatus?, _ text: String) -> Void = { _, _, _ in }
-    private func report(_ s: HostStatus, _ t: String) { server.sendStatus(s, t); onChange(connected, s, t) }
+    private func report(_ s: HostStatus, _ t: String) { server.sendStatus(s, t); onChange(connected, s, received(t)) }
 
     public init(config: HostConfig, server: StreamServer, synthetic: Bool) {
         self.config = config; self.server = server; self.synthetic = synthetic; mapper = InputMapper(config.input)
@@ -145,7 +147,7 @@ public struct GameLauncher {
         t.resume(); trophyTimer = t
     }
     /// Stops everything and frees the port. The game stays open.
-    public func stop() { startTask?.cancel(); graceTask?.cancel(); trophyTimer?.cancel(); trophyTimer = nil; connected = false; release(); finish(closeGame: false); server.stop() }
+    public func stop() { startTask?.cancel(); quick?.cancel(); graceTask?.cancel(); trophyTimer?.cancel(); trophyTimer = nil; connected = false; release(); finish(closeGame: false); server.stop() }
 
     private func connect() {
         log("client connected"); connected = true; graceTask?.cancel()
@@ -159,37 +161,61 @@ public struct GameLauncher {
     private func begin() async {
         do {
             if synthetic { return try await stream(SyntheticSource(width: config.width, height: config.height, fps: config.fps), pid: nil) }
-            guard CGPreflightScreenCaptureAccess() else { return report(.missingPermission, "Registrazione schermo non autorizzata sul Mac") }
+            guard CGPreflightScreenCaptureAccess() else { return report(.missingPermission, tag(DGR_T_NO_RECORDING)) }
             if screenIsLocked() {
-                log("the Mac is locked"); report(.waitingForWindow, "Il Mac è bloccato: va sbloccato")
+                log("the Mac is locked"); report(.waitingForWindow, tag(DGR_T_LOCKED))
                 while screenIsLocked(), connected { try await Task.sleep(nanoseconds: 1_000_000_000) }
                 guard connected else { return }
             }
             var window = try await WindowSource.find(titleContains: config.windowTitleContains)
             if window == nil {
-                if config.launchEnabled { report(.launching, "Avvio del gioco") }
-                do { try await GameLauncher(config).launch(); launched = true } catch GameLauncher.Failure.disabled {
-                    log("game window not found and launch is disabled"); report(.launchDisabled, "Apri il gioco sul Mac")
+                if config.launchEnabled { report(.launching, "") }
+                if let quick { await quick.value } // already starting from the icon
+                do { if try await WindowSource.find(titleContains: config.windowTitleContains) == nil { try await GameLauncher(config).launch(); launched = true } } catch GameLauncher.Failure.disabled {
+                    log("game window not found and launch is disabled"); report(.launchDisabled, tag(DGR_T_OPEN_IT))
                 }
                 // Started from here: it must appear in time. Opened by hand: wait as long as the Vita does.
-                if launched { report(.waitingForWindow, "Attendo la finestra del gioco") }
+                if launched { report(.waitingForWindow, "") }
                 let end = launched ? Date().addingTimeInterval(config.launchTimeoutSeconds) : .distantFuture
                 var asked = false, answered = false
                 while window == nil, Date() < end, connected {
                     try await Task.sleep(nanoseconds: 500_000_000)
                     if launched, !answered, let q = LauncherQuestion.find() {
                         if AXIsProcessTrusted() { answered = await LauncherQuestion.confirm(q) }
-                        else if !asked { asked = true; report(.waitingForWindow, "Sul Mac il gioco chiede conferma: premi Sì") }
+                        else if !asked { asked = true; report(.waitingForWindow, tag(DGR_T_QUESTION)) }
                     }
                     window = try await WindowSource.find(titleContains: config.windowTitleContains)
                 }
             }
             guard connected else { return }
-            guard let window else { return report(.failed, "Il gioco non si è aperto in tempo") }
+            guard let window else { return report(.failed, tag(DGR_T_TIMEOUT)) }
             let s = WindowSource(window: window, width: config.width, height: config.height, fps: config.fps)
             try await stream(s, pid: s.processID)
         } catch is CancellationError {
         } catch { log("start failed: \(error)"); report(.failed, error.localizedDescription) }
+    }
+
+    /// The icon in the menu bar: brings the game to the front, or starts it. It stays open when the Vita leaves. false if it did not work.
+    public func startGame() async -> Bool {
+        if let pid { bringToFront(pid); return true }
+        if let quick { await quick.value; return true }
+        if startTask != nil { return true } // the Vita is already starting it
+        if let w = try? await WindowSource.find(titleContains: config.windowTitleContains), let p = w.owningApplication?.processID { bringToFront(p); return true }
+        var c = config; c.launchEnabled = true
+        var ok = true
+        let task = Task { [c] in
+            do {
+                log("starting the game from the icon"); try await GameLauncher(c).launch()
+                // The launcher may ask its question here too.
+                let end = Date().addingTimeInterval(60)
+                while Date() < end, (try? await WindowSource.find(titleContains: c.windowTitleContains)) ?? nil == nil {
+                    if let q = LauncherQuestion.find(), AXIsProcessTrusted(), await LauncherQuestion.confirm(q) { break }
+                    try await Task.sleep(nanoseconds: 500_000_000)
+                }
+            } catch { log("not started: \(error)"); ok = false }
+        }
+        quick = task; await task.value; quick = nil
+        return ok
     }
 
     private func stream(_ s: FrameSource, pid: pid_t?) async throws {
@@ -229,7 +255,7 @@ public struct GameLauncher {
             if !Task.isCancelled { log("no reconnection"); self.finish(closeGame: true) }
         }
     }
-    private func sourceEnded(_ why: String) { log("source ended: \(why)"); release(); launched = false; report(.failed, "Il gioco è stato chiuso"); finish(closeGame: false) }
+    private func sourceEnded(_ why: String) { log("source ended: \(why)"); release(); launched = false; report(.failed, tag(DGR_T_CLOSED)); finish(closeGame: false) }
 
     private func finish(closeGame: Bool) {
         source?.stop(); pipeline?.stop(); mouseTimer?.invalidate()

@@ -1,8 +1,11 @@
 #include "menu.h"
 #include "audio.h"
+#include "quick.h"
 #include "core/client.h"
 #include "video.h"
+#include "../plugin/femme.h"
 #include <math.h>
+#include <psp2/rtc.h>
 #include <psp2/io/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +18,7 @@
 #define SOFT RGBA8(205, 191, 214, 255)
 #define PINK RGBA8(232, 51, 107, 255)
 #define LIGHT RGBA8(255, 92, 143, 255)
+#define T(id) dgr_text(s->language, DGR_T_##id)
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
 static vita2d_texture *back, *title;
@@ -32,19 +36,23 @@ static int width_of(int size, const char *text) {
 }
 
 static void check(dgr_settings *s) {
-    s->music = !!s->music; s->find = !!s->find; s->stats = !!s->stats;
+    s->music = !!s->music; s->find = !!s->find; s->stats = !!s->stats; s->femme = !!s->femme; s->quick = !!s->quick;
     s->volume = s->volume < 1 ? 1 : s->volume > 10 ? 10 : s->volume;
 }
 void settings_load(dgr_settings *s) {
-    *s = (dgr_settings){1, 7, 0, 0};
+    *s = (dgr_settings){0, 1, 7, 0, 0, 1, 1};
     FILE *f = fopen(DATA "settings.txt", "r");
     if (!f) return;
-    char name[16]; int v;
-    while (fscanf(f, "%15s %d", name, &v) == 2) {
+    char name[16], value[16];
+    while (fscanf(f, "%15s %15s", name, value) == 2) {
+        int v = atoi(value);
+        if (!strcmp(name, "language")) s->language = dgr_language(value);
         if (!strcmp(name, "music")) s->music = v;
         if (!strcmp(name, "volume")) s->volume = v;
         if (!strcmp(name, "find")) s->find = v;
         if (!strcmp(name, "stats")) s->stats = v;
+        if (!strcmp(name, "femme")) s->femme = v;
+        if (!strcmp(name, "quick")) s->quick = v;
     }
     fclose(f); check(s);
 }
@@ -52,8 +60,22 @@ static void settings_save(const dgr_settings *s) {
     sceIoMkdir("ux0:data", 0777); sceIoMkdir("ux0:data/DGRS00001", 0777);
     FILE *f = fopen(DATA "settings.txt", "w");
     if (!f) return;
-    fprintf(f, "music %d\nvolume %d\nfind %d\nstats %d\n", s->music, s->volume, s->find, s->stats);
-    fclose(f);
+    fprintf(f, "language %s\nmusic %d\nvolume %d\nfind %d\nstats %d\nfemme %d\nquick %d\n", dgr_language_codes[s->language], s->music, s->volume, s->find, s->stats, s->femme, s->quick);
+    fclose(f); femme_note(s, 1);
+}
+
+void femme_note(const dgr_settings *s, int now) {
+    static uint64_t next; static int last; uint64_t t = dgr_now_us(); SceDateTime d;
+    if (!now && t < next) return;
+    next = t + 30000000;
+    if (sceRtcGetCurrentClockLocalTime(&d) < 0) return;
+    int today = d.year * 10000 + d.month * 100 + d.day;
+    if (!now && today == last) return;
+    sceIoMkdir("ux0:data", 0777); sceIoMkdir("ux0:data/DGRS00001", 0777);
+    FILE *f = fopen(DATA "femme.txt", "w"); if (!f) return;
+    fprintf(f, "%d %08d\n", s->femme, today);
+    for (int i = 0; i < FEMME_LINES; i++) fprintf(f, "%s\n", dgr_text(s->language, (dgr_text_id)(DGR_T_FEMME_1 + i)));
+    if (!fclose(f)) last = today;
 }
 
 static void load_song(void) {
@@ -118,7 +140,7 @@ static int hint(int x, int cross, const char *text) {
 }
 
 static void draw_main(int at, const dgr_settings *s) {
-    static const char *names[] = {"Entra in streaming", "Opzioni", "Esci"};
+    const char *names[] = {T(PLAY), T(OPTIONS), T(QUIT)};
     if (title) vita2d_draw_texture(title, 28, 34);
     for (int i = 0; i < COUNT(names); i++) {
         int y = 278 + i * 58;
@@ -129,35 +151,39 @@ static void draw_main(int at, const dgr_settings *s) {
         vita2d_draw_fill_circle(81, 514, 3.5f, SOFT); vita2d_draw_rectangle(83, 502, 1.6f, 12, SOFT); vita2d_draw_rectangle(83, 502, 5, 2.4f, SOFT);
         write_at(95, 517, SOFT, 15, song_name);
     }
-    hint(932, 1, "Conferma");
+    hint(932, 1, T(CONFIRM));
 }
 
-enum { ROW_MUSIC, ROW_VOLUME, ROW_COMPUTER, ROW_PAIR, ROW_STATS, ROWS };
+enum { ROW_LANGUAGE, ROW_MUSIC, ROW_VOLUME, ROW_COMPUTER, ROW_PAIR, ROW_STATS, ROW_FEMME, ROW_QUICK, ROWS };
+static int femme_there; /* the plugin is on the console */
 static void draw_options(int at, const dgr_settings *s, int has_address) {
-    static const char *names[ROWS] = {"Musica del menù", "Volume della musica", "Computer", "Abbinamento", "Statistiche a schermo"};
+    const char *names[ROWS] = {T(LANGUAGE), T(MUSIC), T(VOLUME), T(COMPUTER), T(PAIRING), T(STATISTICS), T(FEMME), T(QUICK)};
     char number[8]; snprintf(number, sizeof number, "%d", s->volume);
-    const char *values[ROWS] = {!*song_name ? "Non presente" : s->music ? "Attiva" : "Spenta", number, has_address && !s->find ? "Indirizzo fisso" : "Trova da solo",
-                                "Cambia codice...", s->stats ? "Sì" : "No"};
-    const int arrows[ROWS] = {*song_name != 0, *song_name != 0, has_address, 0, 1};
+    const char *values[ROWS] = {dgr_language_names[s->language], !*song_name ? T(ABSENT) : s->music ? T(ON) : T(OFF), number, has_address && !s->find ? T(FIXED) : T(FIND),
+                                T(CHANGE_CODE), s->stats ? T(YES) : T(NO), !femme_there ? T(ABSENT) : s->femme ? T(YES) : T(NO), s->quick ? T(YES) : T(NO)};
+    const int arrows[ROWS] = {1, *song_name != 0, *song_name != 0, has_address, 0, 1, femme_there, 1};
     vita2d_draw_rectangle(0, 0, 960, 544, RGBA8(11, 2, 18, 212));
-    write_at(112, 88, WHITE, 36, "Opzioni");
+    write_at(112, 80, WHITE, 36, T(OPTIONS));
     for (int i = 0; i < ROWS; i++) {
-        int y = 120 + i * 58;
-        if (i == at) vita2d_draw_rectangle(112, y, 736, 58, PINK);
-        else vita2d_draw_rectangle(112, y + 57, 736, 1, RGBA8(255, 255, 255, 28));
-        write_at(134, y + 37, WHITE, 21, names[i]);
-        write_at(726 - width_of(21, values[i]) / 2, y + 37, WHITE, 21, values[i]);
-        if (arrows[i]) { arrow(632, y + 30, -1, i == at ? WHITE : LIGHT); arrow(811, y + 30, 1, i == at ? WHITE : LIGHT); }
+        int y = 102 + i * 48;
+        if (i == at) vita2d_draw_rectangle(112, y, 736, 48, PINK);
+        else vita2d_draw_rectangle(112, y + 47, 736, 1, RGBA8(255, 255, 255, 28));
+        write_at(134, y + 31, WHITE, 21, names[i]);
+        write_at(726 - width_of(21, values[i]) / 2, y + 31, WHITE, 21, values[i]);
+        if (arrows[i]) { arrow(632, y + 24, -1, i == at ? WHITE : LIGHT); arrow(811, y + 24, 1, i == at ? WHITE : LIGHT); }
     }
-    hint(hint(932, 0, "Indietro"), 1, "Cambia");
+    hint(hint(932, 0, T(BACK)), 1, T(CHANGE));
 }
 
 int menu_run(dgr_settings *s, int has_address, int in_options) {
-    int at = in_options ? ROW_PAIR : 0, changed = 0, answer = -1;
+    int at = in_options ? ROW_PAIR : 0, changed = 0, quick_changed = 0, answer = -1;
     unsigned before = ~0u; uint64_t start = dgr_now_us(), held = 0;
     SceCtrlData pad;
+    SceIoStat found; femme_there = sceIoGetstat("ur0:tai/dgr_femme.suprx", &found) >= 0;
     audio_song_play(s->music, s->volume);
     while (answer < 0) {
+        femme_note(s, 0);
+        if (quick_pressed() && s->quick) { answer = MENU_PLAY; break; } /* the bubble was open, behind the LiveArea */
         pad_read(&pad);
         unsigned now = pad.buttons;
         if (pad.ly < 50) now |= SCE_CTRL_UP;
@@ -183,14 +209,17 @@ int menu_run(dgr_settings *s, int has_address, int in_options) {
             int way = hit & SCE_CTRL_LEFT ? -1 : hit & (SCE_CTRL_RIGHT | SCE_CTRL_CROSS) ? 1 : 0;
             if (way) {
                 changed = 1;
+                if (at == ROW_LANGUAGE) s->language = (s->language + DGR_LANGUAGES + way) % DGR_LANGUAGES;
                 if (at == ROW_MUSIC) s->music = !s->music;
                 if (at == ROW_VOLUME) s->volume = hit & SCE_CTRL_CROSS ? s->volume % 10 + 1 : s->volume + way;
                 if (at == ROW_COMPUTER && has_address) s->find = !s->find;
                 if (at == ROW_PAIR && hit & SCE_CTRL_CROSS) answer = MENU_PAIR;
                 if (at == ROW_STATS) s->stats = !s->stats;
+                if (at == ROW_FEMME && femme_there) s->femme = !s->femme;
+                if (at == ROW_QUICK) { s->quick = !s->quick; quick_changed = !quick_changed; }
                 check(s); audio_song_play(s->music, s->volume);
             }
-            if (hit & SCE_CTRL_CIRCLE) { in_options = 0; at = 1; if (changed) settings_save(s); changed = 0; }
+            if (hit & SCE_CTRL_CIRCLE) { in_options = 0; at = 1; if (changed) settings_save(s); if (quick_changed) quick_show(s->quick); changed = quick_changed = 0; }
         }
 
         vita2d_start_drawing(); vita2d_clear_screen();
@@ -200,6 +229,7 @@ int menu_run(dgr_settings *s, int has_address, int in_options) {
         vita2d_end_drawing(); vita2d_swap_buffers();
     }
     if (changed) settings_save(s);
+    if (quick_changed) quick_show(s->quick);
     return answer;
 }
 

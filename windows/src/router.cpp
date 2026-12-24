@@ -63,7 +63,7 @@ void RouterPort::start(uint16_t port, std::function<void(uint16_t)> on_open) {
             if (!have) have = find_router(s);
             if (have) {
                 http(s, "HEAD / HTTP/1.0\r\n\r\n", &me); /* only to learn this PC's address towards the router */
-                ok = !me.empty() && call(s, "AddPortMapping", base + "<NewInternalPort>" + p + "</NewInternalPort><NewInternalClient>" + me + "</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>DGR Stream</NewPortMappingDescription><NewLeaseDuration>3600</NewLeaseDuration>");
+                ok = !me.empty() && call(s, "AddPortMapping", base + "<NewInternalPort>" + p + "</NewInternalPort><NewInternalClient>" + me + "</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Shot Client</NewPortMappingDescription><NewLeaseDuration>3600</NewLeaseDuration>");
             }
             logf(ok ? "router: UDP port %d open for one hour, renewed while this runs" : have ? "router: it refused to open port %d" : "router: no UPnP router answered, port %d not opened", port);
             on_open(ok ? port : 0); g.lock();

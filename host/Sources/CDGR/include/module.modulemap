@@ -1,0 +1,9 @@
+module CDGR {
+    header "crypto.h"
+    header "finder.h"
+    header "pair.h"
+    header "text.h"
+    // Included in the middle of an enum: never compiled by itself.
+    textual header "text.inc"
+    export *
+}

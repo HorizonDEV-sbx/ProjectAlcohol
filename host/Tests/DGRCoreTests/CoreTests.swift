@@ -1,4 +1,5 @@
 import CryptoKit
+import CDGR
 import XCTest
 @testable import DGRCore
 
@@ -183,5 +184,30 @@ final class CoreTests: XCTestCase {
         let c = try StreamClient(psk: psk, host: Endpoint(host: "127.0.0.1", port: 47704)!)
         c.onConnected = { DispatchQueue.global().async { c.stop(goodbye: false) } }
         c.start(); wait(for: [lost], timeout: 3)
+    }
+
+    /// The icon in the menu bar: the first press starts the game, the second only brings it to the front. Needs the test window and screen recording.
+    @MainActor func testQuickStartOpensTheGameOnce() async throws {
+        let pattern = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("dgr-testpattern").path
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: pattern) && CGPreflightScreenCaptureAccess(), "no test window or no screen recording")
+        let starts = FileManager.default.temporaryDirectory.appendingPathComponent("dgr-starts-\(UUID().uuidString)")
+        var c = HostConfig(); c.windowTitleContains = "DGR Test Pattern"; c.launchEnabled = false // the icon works with automatic start off
+        var step = LaunchStep(executable: "/bin/sh", arguments: ["-c", "echo $$ >> \"$0\"; exec \"$1\"", starts.path, pattern]); step.waitForWindow = "DGR Test Pattern"; c.launch = [step]
+        func pids() -> [Int32] { ((try? String(contentsOf: starts, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Int32($0) } }
+        defer { pids().forEach { kill($0, SIGTERM) }; try? FileManager.default.removeItem(at: starts) }
+        let k = try HostController(config: c, server: StreamServer(psk: SymmetricKey(data: Data(count: 32)), bind: Endpoint(host: "127.0.0.1", port: 0)!), synthetic: false)
+        let first = await k.startGame(), second = await k.startGame()
+        XCTAssertTrue(first); XCTAssertTrue(second); XCTAssertEqual(pids().count, 1)
+        c.launch = [LaunchStep(executable: "/nonexistent", arguments: [])]; c.windowTitleContains = "no such window \(UUID())"
+        let missing = try await HostController(config: c, server: StreamServer(psk: SymmetricKey(data: Data(count: 32)), bind: Endpoint(host: "127.0.0.1", port: 0)!), synthetic: false).startGame()
+        XCTAssertFalse(missing)
+    }
+
+    func testTextsForTheVitaFollowTheLanguage() {
+        XCTAssertEqual(Language.all.map(\.code), ["en", "it", "es", "fr", "de", "pt"])
+        defer { Language.choose(nil) }
+        Language.choose("it"); XCTAssertEqual(received(tag(DGR_T_CLOSED)), "Il gioco è stato chiuso")
+        Language.choose("xx"); XCTAssertEqual(received(tag(DGR_T_CLOSED)), "The game was closed")
+        XCTAssertEqual(received("plain"), "plain"); XCTAssertEqual(received("#99999"), "")
     }
 }

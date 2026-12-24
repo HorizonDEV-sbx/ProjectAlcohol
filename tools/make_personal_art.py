@@ -3,7 +3,7 @@
 make_personal_art.py <folder with library_hero.jpg and logo.png> <output folder>
 Both come from Steam's library cache (appcache/librarycache/<app id>). Keep the output out of the repository."""
 import os, pathlib, sys, tempfile
-from make_livearea import save
+from make_livearea import save, save_button
 
 src, out = map(os.path.abspath, sys.argv[1:3])
 HERO, LOGO = (pathlib.Path(src, n).as_uri() for n in ('library_hero.jpg', 'logo.png'))
@@ -13,7 +13,8 @@ SHADE = ('<linearGradient id="low" x1="0" y1="0" x2="0" y2="1"><stop offset=".45
 DARK = ('<radialGradient id="dark" r=".75"><stop offset=".2" stop-color="#0b0212" stop-opacity=".25"/>'
         '<stop offset="1" stop-color="#0b0212" stop-opacity=".92"/></radialGradient><rect width="840" height="500" fill="url(#dark)"/>')
 BLUR = '<filter id="blur"><feGaussianBlur stdDeviation="3"/></filter>'
-# Style a1 puts the start image in the middle: x 280-560, y 139-297 of the background.
+# Style a1 has frame2 on the right of the start image, 260 x 260: the quick start button of vita/src/quick.c.
+# It puts the start image in the middle: x 280-560, y 139-297 of the background.
 TEMPLATE = '''<?xml version="1.0" encoding="utf-8"?>
 <livearea style="a1" format-ver="01.00" content-rev="1">
   <livearea-background>
@@ -22,6 +23,12 @@ TEMPLATE = '''<?xml version="1.0" encoding="utf-8"?>
   <gate>
     <startup-image>startup.png</startup-image>
   </gate>
+  <frame id="frame2">
+    <liveitem>
+      <image>quick.png</image>
+      <target>psla:-play</target>
+    </liveitem>
+  </frame>
 </livearea>
 '''
 
@@ -51,4 +58,5 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     for name, drawing in ART.items():
         save(os.path.join(out, name + '.png'), drawing, tmp)
 pathlib.Path(out, 'livearea/contents/template.xml').write_text(TEMPLATE)
+save_button(os.path.join(out, 'livearea/contents/quick.png'))
 print('written to', out)

@@ -28,6 +28,10 @@ The Vita knows no addresses. It sends `HELLO` to every possible place and keeps 
 
 The code is shared by all programs: `vita/src/core/finder.c`. The DHT sees the public IP address under a random-looking number, not what it is for.
 Anyone can write to the DHT: addresses found there count only after an answer with the key, and the host sends them a few empty packets at most.
+Fake nodes copy the number being looked for, to swallow announcements: nodes suspiciously close to it are ignored, and so are several nodes of the
+same /24 network. The host says it is ready only after reading its own address back from the DHT twice.
+Some networks, mobile ones above all, change port for every destination. The Vita then opens 48 more sockets, and a host that sees one address with
+three or more ports sends it 120 small packets a second, for 45 seconds, to ports nearby and at random, until one meets an open socket.
 
 **Limit:** if the Vita's network changes port for each destination (some mobile networks), a direct connection is impossible
 unless a port is opened on the router (`openRouterPort`). If the host is behind the provider's NAT too, that is not enough.
@@ -48,3 +52,4 @@ V = Vita, H = host.
 
 Button bits: up, down, left, right, cross, circle, square, triangle, L, R, Start, Select.
 Status codes: 1 starting, 2 waiting for the window, 3 streaming, 4 launch disabled, 5 permission missing, 6 error.
+A text made of `#` and a number is an entry of `vita/src/core/text.inc`: the Vita shows it in its own language.

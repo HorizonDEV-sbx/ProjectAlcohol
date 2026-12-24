@@ -5,15 +5,17 @@ The VPK contains no game assets. The original art (bubble, LiveArea, start image
 
 - `src/core/`: encryption, protocol and discovery in portable C, shared with the computer programs.
 - `src/main.c`, `video.c`, `audio.c`, `trophies.c`: hardware H.264 decoding, Opus audio, buttons, trophies.
+- `src/core/text.inc`: every text of the Vita and computer apps, in all the languages.
 - `src/menu.c`: the menu shown when the bubble opens, and its options. Pictures and font are in `menu/`.
 
 It works on a real Vita and in the Vita3K emulator.
 
 ## Menu
-- **Entra in streaming** (start streaming): only now the Vita looks for the computer and the game starts. START + SELECT held for 1 s comes back here.
-- **Opzioni** (options): menu music and its volume, computer (found automatically, or the address in `host.txt`), another pairing code, statistics on screen.
+- **Start streaming**: only now the Vita looks for the computer and the game starts. START + SELECT held for 1 s comes back here.
+- **Options**: language (English at first), menu music and its volume, computer (found automatically, or the address in `host.txt`), another pairing code, statistics on screen,
+  messages from Femme.
   Saved in `ux0:data/DGRS00001/settings.txt`.
-- **Esci** (quit).
+- **Quit**.
 
 ## Building
 Needs [VitaSDK](https://vitasdk.org) with the `libvita2d` and `opus` packages, and CMake.
@@ -35,9 +37,9 @@ turns a song you own into the menu's music (the repository has none). Build with
 ## Installing
 1. Copy the VPK to the Vita and install it with VitaShell. The app is signed as "unsafe": if it does not start, turn on
    "Enable Unsafe Homebrew" in the HENkaku settings.
-2. Open DGR Stream on the computer, open the bubble and type the code shown on the computer. Only the first time.
+2. Open Shot Client on the computer, open the bubble and type the code shown on the computer. Only the first time.
 
-The Vita finds the computer by itself. To type a different code use Opzioni, or hold TRIANGLE while it is searching.
+The Vita finds the computer by itself. To type a different code use Options, or hold TRIANGLE while it is searching.
 For unusual networks only, `ux0:data/DGRS00001/host.txt` with `IP port` sets a fixed address.
 The app writes a log in `ux0:data/DGRS00001/log.txt`, useful when something does not start.
 
@@ -51,6 +53,22 @@ then the new ones. Grades are chosen in `tools/make_trophies.py`; the console gi
 
 Without the plugin or the package the game works as before, with no trophies. Do not sync these trophies with PSN.
 
+## Quick start
+The round button with a bolt, on the right, in the LiveArea opens the bubble and goes straight to the game, without the menu. "Quick start in the LiveArea" in the options
+takes it away and brings it back.
+
+## Messages from Femme (optional)
+With the bubble closed, Femme now and then asks you to come back, with a notification of the console. The lines are original, written for this project.
+They come after 1, 3, 5 and 7 days away, then every three days, then once a week: one a day at most, between 12 and 23, with the console on.
+The notification has the icon of the bubble and opens it on firmware 3.60 and 3.65; on others it has the icon of the system.
+They need a small plugin; without it nothing else changes. "Messages from Femme" in the options turns them off.
+1. `vita/plugin/build.sh` makes `build/plugin/dgr_femme.suprx`. Copy it to `ur0:tai/`.
+2. Keep a copy of `ur0:tai/config.txt`, add the two lines `*main` and `ur0:tai/dgr_femme.suprx` at its end, open the bubble once, then restart the console.
+
+To try it at once, put an empty `femme-try.txt` in `ux0:data/DGRS00001/`: a message comes about a minute after the restart.
+`femme-state.txt` there says how the last one went: `I` sent with the icon of the bubble, `K` sent as an ordinary notification, `E` refused by the system, `S` never came back. After an `S` the plugin stays quiet until
+the file is deleted. If the Home screen does not start, hold L while switching on: plugins are not loaded, and the two lines can be removed.
+
 ## Controls
 | Vita | Computer |
 |---|---|
@@ -63,4 +81,4 @@ If the bubble is closed from the LiveArea or the console sleeps, the host sees a
 
 ## Tests
 With `-DDGR_TEST_KEYS=ON` the buttons come from `ux0:data/DGRS00001/test-keys.txt` (see `src/menu.h`), for the emulator.
-`bash vita/tests/run.sh` runs the crypto (RFC vectors) and discovery tests on the computer and builds `interop`, a simulated Vita.
+`bash vita/tests/run.sh` runs the crypto (RFC vectors), discovery and plugin tests on the computer and builds `interop`, a simulated Vita.

@@ -175,9 +175,57 @@ def save(path, drawing, tmp):
                 + chunk(b'IDAT', zlib.compress(b''.join(lines), 9)) + chunk(b'IEND', b''))
 
 
+def save_button(path, size=120):
+    """The quick start button: dark glass that lets the background through, a thin pink border with four studs, a bolt shaded like a neon sign."""
+    bolt = [(.565, .23), (.335, .545), (.475, .545), (.435, .77), (.665, .44), (.525, .44)]
+    border, glass, edge = (255, 92, 143), (20, 6, 28), (92, 20, 58)
+
+    def inside(x, y):
+        hit = False
+        for (x0, y0), (x1, y1) in zip(bolt, bolt[1:] + bolt[:1]):
+            if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / (y1 - y0) + x0: hit = not hit
+        return hit
+
+    def point(x, y):
+        """Colour and opacity of one point of the drawing."""
+        u, v = x - .5, y - .5
+        r = math.hypot(u, v)
+        if min(abs(u) + abs(abs(v) - .452), abs(v) + abs(abs(u) - .452)) < .042: return border, 1
+        if .438 < r < .458: return border, 1
+        if .400 < r < .408: return edge, .9
+        if r >= .448: return border, 0
+        if inside(x, y):
+            t = (y - .23) / .54
+            return tuple(a + (b - a) * t for a, b in zip((255, 176, 205), (214, 38, 100))), 1
+        return glass, .62
+    fine, rows = 5, []
+    for y in range(size):
+        for x in range(size):
+            c, total = [0, 0, 0], 0
+            for i in range(fine * fine):
+                colour, a = point((x + (i % fine + .5) / fine) / size, (y + (i // fine + .5) / fine) / size)
+                total += a
+                for k in range(3): c[k] += colour[k] * a
+            rows.append(tuple(v / total for v in c) + (total / fine ** 2 * 255,) if total else (0, 0, 0, 0))
+    # Colours in coarser and coarser steps, until 256 are enough.
+    for step in range(4, 64):
+        near = [tuple(min(255, round(v / step) * step) for v in c) for c in rows]
+        colours = sorted(set(near))
+        if len(colours) <= 256: break
+    index = {c: i for i, c in enumerate(colours)}
+    lines = b''.join(b'\0' + bytes(index[c] for c in near[y * size:(y + 1) * size]) for y in range(size))
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 3, 0, 0, 0))
+                + chunk(b'PLTE', b''.join(bytes(c[:3]) for c in colours)) + chunk(b'tRNS', bytes(c[3] for c in colours))
+                + chunk(b'IDAT', zlib.compress(lines, 9)) + chunk(b'IEND', b''))
+    return len(colours), step
+
+
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'vita', 'sce_sys')
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         for name, draw in (('icon0', icon), ('pic0', splash), ('livearea/contents/bg', background), ('livearea/contents/startup', startup)):
             save(os.path.join(out, name + '.png'), draw(), tmp)
+    save_button(os.path.join(out, 'livearea/contents/quick.png'))
     print('written to', os.path.abspath(out))

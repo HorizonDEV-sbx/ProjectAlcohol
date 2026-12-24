@@ -1,5 +1,6 @@
 /* The finder and the pairing code, in a simulated internet: a DHT of 80 nodes, 40 ms of delay, lost packets, and a
-   router in front of each side that only lets in packets from addresses it has already sent to. */
+   router in front of each side that only lets in packets from addresses it has already sent to in the last 30 seconds. Some nodes
+   are fake, as in the real one: they copy the identifier they are asked for, forget the announcements and invent addresses. */
 #include "../src/core/finder.h"
 #include "../src/core/pair.h"
 #include <stdio.h>
@@ -7,15 +8,17 @@
 #include <string.h>
 
 #define NODES 80
+#define FAKES 24 /* the last ones, all in the same place */
+#define SENT 8192
 #define QUEUE 4096
 static int failed;
 static void check(int ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); failed += !ok; }
 
 typedef struct { dgr_addr to, from; uint8_t d[1200]; size_t n; uint64_t at; int used; } packet;
 typedef struct { uint8_t id[20]; dgr_addr addr; struct { uint8_t topic[20]; dgr_addr a; } peers[64]; int count; } node;
-typedef struct { uint32_t ip; int symmetric; uint16_t forwarded; dgr_addr sent[256]; int count, side; } router;
+typedef struct { uint32_t ip; int symmetric; uint16_t forwarded; struct { dgr_addr to; int socket; uint16_t port; uint64_t at; } sent[SENT]; int count, side; } router;
 static packet queue_[QUEUE]; static node nodes[NODES]; static router routers[2]; static dgr_finder finders[2];
-static uint64_t now; static int loss, hellos_in, dht_packets, knocks; static dgr_addr places[16]; static int place_count;
+static uint64_t now; static int fakes, loss, hellos_in, dht_packets, knocks; static dgr_addr places[16]; static int place_count;
 
 static int eq(dgr_addr a, dgr_addr b) { return a.ip == b.ip && a.port == b.port; }
 static void post(dgr_addr from, dgr_addr to, const uint8_t *d, size_t n) {
@@ -25,16 +28,21 @@ static void post(dgr_addr from, dgr_addr to, const uint8_t *d, size_t n) {
     }
     check(0, "simulation queue full");
 }
-static void leave(router *r, dgr_addr to, const uint8_t *d, size_t n) {
+static void leave_from(router *r, int socket, dgr_addr to, const uint8_t *d, size_t n) {
     int i = 0;
-    while (i < r->count && !eq(r->sent[i], to)) i++;
-    if (i == r->count && r->count < 256) r->sent[r->count++] = to;
-    dgr_addr from = {r->ip, (uint16_t)(r->symmetric ? 30000 + i : 40000)};
-    post(from, to, d, n);
+    while (i < r->count && !(eq(r->sent[i].to, to) && r->sent[i].socket == socket)) i++;
+    if (i == r->count) {
+        if (r->count == SENT) { check(0, "router full"); return; }
+        r->count++; r->sent[i].to = to; r->sent[i].socket = socket;
+        r->sent[i].port = (uint16_t)(r->symmetric ? 1024 + rand() % 64512 : 40000 + socket);
+    }
+    r->sent[i].at = now;
+    post((dgr_addr){r->ip, r->sent[i].port}, to, d, n);
 }
+static void leave(router *r, dgr_addr to, const uint8_t *d, size_t n) { leave_from(r, 0, to, d, n); }
 static int enters(router *r, dgr_addr from, uint16_t port) {
     if (r->forwarded && port == r->forwarded) return 1;
-    for (int i = 0; i < r->count; i++) if (eq(r->sent[i], from) && port == (r->symmetric ? 30000 + i : 40000)) return 1;
+    for (int i = 0; i < r->count; i++) if (eq(r->sent[i].to, from) && port == r->sent[i].port && now - r->sent[i].at < 30000000) return 1;
     return 0;
 }
 static void on_send(void *u, dgr_addr to, const uint8_t *d, size_t n) { dht_packets++; leave(u, to, d, n); }
@@ -62,6 +70,15 @@ static void node_answers(node *me, const packet *p) {
     uint8_t from[6]; memcpy(from, &p->from.ip, 4); from[4] = p->from.port >> 8; from[5] = (uint8_t)p->from.port;
     if (!topic || !tx) { check(0, "malformed question"); return; }
     T("d2:ip6:"); B(from, 6); T("1:rd2:id20:"); B(me->id, 20);
+    if (me - nodes >= NODES - fakes) {
+        k = 0; T("d2:ip6:"); B(from, 6); T("1:rd2:id20:"); B(topic, 19); out[k++] = (uint8_t)(me - nodes);
+        if (!after(p, "announce_peer")) {
+            T("5:nodes208:");
+            for (int i = 0; i < 8; i++) { node *o = &nodes[NODES - 1 - rand() % fakes]; uint8_t c[6]; memcpy(c, &o->addr.ip, 4); c[4] = o->addr.port >> 8; c[5] = (uint8_t)o->addr.port; B(topic, 19); out[k++] = (uint8_t)(o - nodes); B(c, 6); }
+            T("5:token4:"); B(from, 4); T("6:valuesl6:\x09\x09\x09\x09\x1a\xe1""e");
+        }
+        T("e1:t4:"); B(tx, 4); T("1:y1:re"); post(me->addr, p->from, out, k); return;
+    }
     if (after(p, "announce_peer")) {
         const uint8_t *port = after(p, "4:porti"), *implied = after(p, "implied_porti"), *token = after(p, "5:token4:");
         dgr_addr a = {p->from.ip, implied && *implied == '1' ? p->from.port : (uint16_t)atoi((const char *)port)};
@@ -71,11 +88,12 @@ static void node_answers(node *me, const packet *p) {
         if (i == me->count && i < 64) { me->count++; me->peers[i].a = a; memcpy(me->peers[i].topic, topic, 20); }
         T("e1:t4:"); B(tx, 4); T("1:y1:re"); post(me->addr, p->from, out, k); return;
     }
+    /* Every real node also hands out a fake one. */
     int order[NODES]; for (int i = 0; i < NODES; i++) order[i] = i;
-    sort_topic = topic; qsort(order, NODES, sizeof order[0], by_distance);
+    sort_topic = topic; qsort(order, (size_t)(NODES - fakes), sizeof order[0], by_distance);
     /* Far nodes only know a part of the others, so that several steps are needed. */
     int pool = 8 + 4 * (int)(me - nodes) % 40; T("5:nodes208:");
-    for (int i = 0; i < 8; i++) { node *o = &nodes[order[pool - 8 + i]]; uint8_t c[6]; memcpy(c, &o->addr.ip, 4); c[4] = o->addr.port >> 8; c[5] = (uint8_t)o->addr.port; B(o->id, 20); B(c, 6); }
+    for (int i = 0; i < 8; i++) { node *o = &nodes[i == 7 && fakes ? NODES - 1 - rand() % fakes : order[pool - 8 + i]]; uint8_t c[6]; memcpy(c, &o->addr.ip, 4); c[4] = o->addr.port >> 8; c[5] = (uint8_t)o->addr.port; B(o->id, 20); B(c, 6); }
     T("5:token4:"); B(from, 4); T("6:valuesl");
     for (int i = 0; i < me->count; i++) if (!memcmp(me->peers[i].topic, topic, 20)) {
         uint8_t c[6]; memcpy(c, &me->peers[i].a.ip, 4); c[4] = me->peers[i].a.port >> 8; c[5] = (uint8_t)me->peers[i].a.port; T("6:"); B(c, 6);
@@ -87,7 +105,7 @@ static void node_answers(node *me, const packet *p) {
 static double run(int lost, int vita_symmetric, int host_symmetric, uint16_t forwarded, const uint8_t *vita_key, const uint8_t *host_key) {
     memset(queue_, 0, sizeof queue_); memset(nodes, 0, sizeof nodes); memset(routers, 0, sizeof routers);
     loss = lost; hellos_in = place_count = dht_packets = knocks = 0; now = 1000000;
-    for (int i = 0; i < NODES; i++) { for (int j = 0; j < 20; j++) nodes[i].id[j] = (uint8_t)rand(); nodes[i].addr = (dgr_addr){0x05000008u + ((uint32_t)i << 24), 6881}; }
+    for (int i = 0; i < NODES; i++) { for (int j = 0; j < 20; j++) nodes[i].id[j] = (uint8_t)rand(); nodes[i].addr = (dgr_addr){0x05000008u + ((uint32_t)i << 8), 6881}; if (i >= NODES - fakes) nodes[i].addr = (dgr_addr){0x00090909u + ((uint32_t)i << 24), 6881}; }
     for (int s = 0; s < 2; s++) {
         uint8_t seed[20]; for (int j = 0; j < 20; j++) seed[j] = (uint8_t)rand();
         routers[s].ip = s ? 0x02020202 : 0x03030303; routers[s].side = s; routers[s].symmetric = s ? vita_symmetric : host_symmetric;
@@ -112,6 +130,8 @@ static double run(int lost, int vita_symmetric, int host_symmetric, uint16_t for
             dgr_finder_tick(&finders[s], now, 1);
         }
         if (step % 5 == 0) for (int i = 0; i < place_count; i++) leave(&routers[1], places[i], (const uint8_t *)"HELLO", 5);
+        /* What the client does with its extra sockets. */
+        if (step % 20 == 0 && dgr_finder_symmetric(&finders[1])) for (int i = 0; i < place_count; i++) for (int k = 1; k <= 48; k++) leave_from(&routers[1], k, places[i], (const uint8_t *)"HELLO", 5);
     }
     return -1;
 }
@@ -141,7 +161,12 @@ int main(void) {
     worst = 0; bad = 0;
     for (int i = 0; i < 40; i++) { double t = run(15, 0, 0, 0, key, key); if (t < 0) bad++; else if (t > worst) worst = t; }
     printf("     40 connections, slowest %.1f s\n", worst); check(!bad && worst < 40, "found with 15% of the packets lost");
-    check(run(0, 1, 0, 0, key, key) < 0, "mobile network with changing ports, router port closed: impossible, as expected");
+    worst = 0; bad = 0; fakes = FAKES;
+    for (int i = 0; i < 40; i++) { double t = run(5, 0, 0, 0, key, key); if (t < 0) bad++; else if (t > worst) worst = t; }
+    printf("     40 connections, slowest %.1f s\n", worst); check(!bad && worst < 30 && finders[0].confirmed >= 2, "found with many fake nodes in the way"); fakes = 0;
+    worst = 0; bad = 0;
+    for (int i = 0; i < 20; i++) { double t = run(0, 1, 0, 0, key, key); if (t < 0) bad++; else if (t > worst) worst = t; }
+    printf("     20 connections, %d failed, slowest %.1f s\n", bad, worst); check(bad <= 1, "mobile network with changing ports, router port closed: found by guessing");
     check(run(0, 1, 0, 47620, key, key) >= 0, "the same with the router port open: found");
     check(run(0, 0, 1, 0, key, key) < 0 && dgr_finder_symmetric(&finders[0]) && !dgr_finder_symmetric(&finders[1]), "a home router with changing ports is recognised");
     check(run(0, 0, 0, 0, key, other) < 0 && !place_count && !knocks, "another code finds nothing");

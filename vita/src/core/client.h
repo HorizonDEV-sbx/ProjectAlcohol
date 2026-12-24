@@ -7,7 +7,7 @@
 enum { DGR_STATUS_LAUNCHING = 1, DGR_STATUS_WAITING = 2, DGR_STATUS_STREAMING = 3, DGR_STATUS_LAUNCH_DISABLED = 4,
        DGR_STATUS_PERMISSION = 5, DGR_STATUS_FAILED = 6,
        /* local states, never sent by the host */
-       DGR_STATUS_CONNECTING = 100, DGR_STATUS_RECONNECTING = 101 };
+       DGR_STATUS_CONNECTING = 100, DGR_STATUS_RECONNECTING = 101, DGR_STATUS_SEARCHING = 102, DGR_STATUS_CONNECTED = 103 };
 
 enum { DGR_UP = 1, DGR_DOWN = 2, DGR_LEFT = 4, DGR_RIGHT = 8, DGR_CROSS = 16, DGR_CIRCLE = 32, DGR_SQUARE = 64,
        DGR_TRIANGLE = 128, DGR_L = 256, DGR_R = 512, DGR_START = 1024, DGR_SELECT = 2048 };
@@ -39,6 +39,8 @@ extern const char *dgr_find_routers;
 extern int dgr_find_test;
 
 /* Counters for diagnosis, read with dgr_client_stats. */
-typedef struct { uint32_t packets, rejected, frames, lost, recv_errors, resets; int last_errno; } dgr_stats;
+typedef struct { uint32_t packets, rejected, frames, lost, recv_errors, resets; int last_errno;
+    /* the search on the internet: nodes that answered, confirmations, addresses found, own port, 1 if it changes with the destination, extra sockets */
+    int nodes, announced, confirmed, places, port, symmetric, extra; } dgr_stats;
 void dgr_client_stats(dgr_client *c, dgr_stats *out);
 #endif

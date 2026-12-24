@@ -17,6 +17,7 @@ private:
 };
 
 HWND find_game(const std::wstring &title);
+bool start_game(const std::wstring &title);
 
 /* Connection -> find or launch the game -> stream -> close. Everything happens on its own thread. */
 class Controller {

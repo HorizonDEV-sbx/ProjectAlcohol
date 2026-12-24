@@ -6,4 +6,10 @@
   <gate>
     <startup-image>startup.png</startup-image>
   </gate>
+  <frame id="frame2">
+    <liveitem>
+      <image>quick.png</image>
+      <target>psla:-play</target>
+    </liveitem>
+  </frame>
 </livearea>

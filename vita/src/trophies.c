@@ -38,9 +38,6 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t thread;
 
 static int setup_dialog(void) {
-    SceAppUtilInitParam init; SceAppUtilBootParam boot;
-    memset(&init, 0, sizeof init); memset(&boot, 0, sizeof boot);
-    sceAppUtilInit(&init, &boot);
     SceCommonDialogConfigParam config; sceCommonDialogConfigParamInit(&config);
     int language = SCE_SYSTEM_PARAM_LANG_ITALIAN, enter = SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
     sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_LANG, &language);
